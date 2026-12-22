@@ -18,7 +18,7 @@
 | 层 | 选型 |
 | --- | --- |
 | 框架 | Astro 4.x（SSG） |
-| 数据抓取 | Node.js + Puppeteer（豆瓣网页抓取 + 反爬挑战解算）+ Steam / MusicBrainz 开放 API |
+| 数据抓取 | Node.js + Puppeteer（豆瓣反爬挑战解算）+ Cheerio（HTML 解析）+ Steam / MusicBrainz 开放 API |
 | 图片处理 | Sharp（下载封面 → WebP，质量 80） |
 | 自动化 | GitHub Actions（`manual-fetcher.yml`，手动 `workflow_dispatch`） |
 | 部署 | Cloudflare Pages（监听 `main` 分支） |
@@ -34,13 +34,14 @@ hohouman/
 │   └── lib/
 │       ├── paths.js               # 目录常量 + 自动发现 config 文件（排除 profile.json）
 │       ├── url.js                 # URL → {platform, id, type} 解析规则（MATCHERS）
-│       ├── refresh.js             # 判断某条目是否“数据不完整、需重新抓取”
+│       ├── refresh.js             # 数据完整性判据 + 是否需要仅重试图片
 │       ├── image.js               # 下载封面并转 WebP（含豆瓣防盗链 Referer）
-│       ├── util.js                # delay / 指数退避 backoff
+│       ├── util.js                # delay / 带抖动的指数退避 backoff
 │       ├── constants.js           # 浏览器 UA（豆瓣/图片下载）+ API UA（MusicBrainz 应用标识）
 │       └── providers/
 │           ├── steam.js           # Steam 商店 API
-│           ├── douban.js          # 豆瓣网页抓取（Puppeteer + 反爬挑战解算）
+│           ├── douban.js          # 豆瓣页面加载 + 反爬挑战解算
+│           ├── douban-parse.js    # 豆瓣 HTML 解析（Cheerio，纯函数）
 │           └── musicbrainz.js     # MusicBrainz + Cover Art Archive
 ├── src/
 │   ├── config/                    # 💡 日常维护区
@@ -162,9 +163,8 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 
 - **集合文案**：`src/lib/collections.ts` 里每个集合的 `navLabel` / `titleEn` / `subtitle` / `panelDesc` / `chips` / `emptyText`，以及 `OTHER_SECTION`（`navLabel` / `titleEn` / `title` / `chips` / `libEyebrow` / `libTitle`）与 `fallbackItems` 占位文案。
 - **配色与样式**：`src/styles/global.css`（`:root` 设计令牌、`.glass-panel` 工具类）。主题色默认从 `profile.json` 的 `wallpaper` 自动采样，也可在此强制指定 `--theme-color`。
-- **新增社交图标**：`src/config/profile.json` 的 `social` 加字段（空字符串不显示）；`src/pages/index.astro` 的 `iconPaths` 加对应 SVG path（缺失则回退 `default`）。
-- **删除一个集合**：删掉 `src/config/<key>.json` + 在 `collections.ts` 删除对应配置并从 `collectionList` 移除（两侧 key 必须保持一致）。只清空数组而不删配置也可，页面会显示空状态。
-- **新增一个集合 / 平台**：见下方「自定义指南」与「维护者须知 3」。
+- **删除一个集合**：删掉 `src/config/<key>.json`（下次抓取会自动清理生成数据中已移除的链接）与 `collections.ts` 中对应配置即可；`collectionList` 由 `collections` 自动派生。只清空数组而不删配置也可，页面会显示空状态。
+- **新增一个集合 / 平台**：见下方「自定义指南」与「维护者须知 2」。
 - 其它外观/交互调整见「自定义指南」。
 
 ### 部署改造
@@ -175,7 +175,7 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 ## 自定义指南
 
 - **主题色**：自动从 `profile.json` 的 `wallpaper` 采样（canvas 平均色）。要强制指定，编辑 `src/styles/global.css` 的 `--theme-color` / `--theme-color-rgb`，并在 `Layout.astro` 的 `<script>` 中跳过 `initTheme()`。
-- **新增社交图标**：`profile.json` 的 `social` 加字段（空字符串不显示）；`index.astro` 的 `iconPaths` 加对应 SVG path（缺失则回退 `default`）。
+- **新增社交图标**：`profile.json` 的 `social` 加字段（空字符串不显示）；`src/utils/profile.ts` 的 `ICON_PATHS` 加对应 SVG path（缺失则回退 `default`）。
 - **“其他”页面**：编辑 `src/content/posts/other.md`（标准 Markdown，已适配深色玻璃卡片）。
 - **布局**：所有页面共用 `Layout.astro`；独立页由 `[collection].astro` 的 `getStaticPaths()` 按集合 key 动态生成，无需为每个集合手写页面。
 
@@ -204,8 +204,8 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 ```
 
 - `coverUrl`/`posterUrl` 为远程地址；`localCoverPath`/`localPosterPath` 为本地 WebP 相对路径。
-- 不同集合只填充对应语义字段（电影→`director`、书→`author`/`publisher`、专辑→`artist`），无关数组字段可能为空。
-- 渲染层 `EntryCard.astro` 通过 `collections.ts` 的 `metaFields` / `coverKeys`（**字符串键**）决定展示哪些字段，与底层字段名解耦——改 provider 输出字段名时务必同步改这里。
+- 不同集合只填充对应语义字段（电影→`director`、书→`author`/`publisher`、专辑→`artist`），不会塞入无关的 `[]` 占位。
+- 渲染层 `EntryCard.astro` 通过 `collections.ts` 的 `metaFields` / `coverKeys`（受 `FieldKey` 类型约束）决定展示哪些字段，由 `getFirstValue()` 统一读取——改 provider 输出字段名时 TypeScript 会提示同步调整。
 
 ## 自动化工作流
 
@@ -224,30 +224,20 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 
 **Cloudflare Pages**（推荐）：连接 Git 仓库，Build command `npm run build`，输出目录 `dist`，Node 版本 20+。推 `main` 自动部署。Vercel / Netlify / 自托管同理（自托管可用 `npx serve dist`）。
 
-## 维护者须知（易踩的坑）
+## 维护者须知
 
-这些是该项目的“反直觉”约束，改代码前务必阅读，否则会引入**静默故障**或**性能回退**：
+1. **配置与展示两侧 key 保持一致**
+   抓取侧：新增 `src/config/<x>.json` 会被 `listConfigFiles()` 自动发现并抓取；配置中移除的链接，其生成数据也会在下轮自动清理。
+   渲染侧：在 `src/lib/collections.ts` 的 `collections` 增加同名展示配置即可，`collectionList` 自动派生，路由 `[collection].astro` 按 key 自动生成。
 
-1. **豆瓣提取函数必须“自包含”**（`scripts/lib/providers/douban.js`）
-   `getDoubanData` 通过 `page.evaluate(extractInPage, type)` 在浏览器里执行提取逻辑。Puppeteer **只序列化这个函数本身**，不会捕获它在 Node 模块作用域里引用的其它函数/常量。历史上曾把 `extractMovie`/`extractBook`/`extractAlbum`/`extractText`/`BOOK_INVALID_PUBLISHER` 拆成模块级函数传给 `page.evaluate`，结果浏览器里全部 `undefined` → 抛 `ReferenceError` → 被 `try/catch` 吞掉返回 `null` → **刷新时所有电影/书/专辑被静默丢弃**。
-   ✅ 规则：所有在 `page.evaluate` 中运行的逻辑，必须内联进那个被传入的函数内部。
+2. **完整性判据按「平台:类型」区分必需与可选**
+   `scripts/lib/refresh.js` 的 `COMPLETENESS_RULES` 用 `meta`（必需元数据）与 `images`（必需本地图片）描述完整性，可选图片（如 Steam 的 `localPosterPath`）不列入 `images`——部分 Steam app 没有 `library_600x900.jpg`，若视为必需会导致每轮重复抓取或反复下载 404 图片。
 
-2. **`refresh.js` 的 `steam` 必需字段不要要求 `localPosterPath`**
-   Steam 的 `library_600x900.jpg` 对部分 app 不存在，下载会返回 `null`。若把 `localPosterPath` 列为必需字段，条目永远“不完整”→ 每次抓取都重复请求 Steam。当前判据为 `['posterUrl', 'localCoverPath']`。改这里前想清楚：必填项应是“远程数据/本地封面”这类稳定可得的字段。
-
-3. **配置与展示“双重注册”**
-   抓取侧：新增 `src/config/<x>.json` 会被 `listConfigFiles()` 自动发现并抓取。
-   渲染侧：还要在 `src/lib/collections.ts` 的 `collections` 增加展示配置（key、导航文案、卡片字段、封面来源），并加入 `collectionList`；路由 `[collection].astro` 已按 key 自动生成，无需新建页面。
-   两侧 key 必须一致（games / movies / books / albums）。
-
-4. **不要手动改 `_generated/` 与 `public/generated/`**
+3. **不要手动改 `_generated/` 与 `public/generated/`**
    二者均由 `npm run fetch-data` 生成，提交它们但不要手改；手改会在下次抓取被覆盖或产生不一致。
 
-5. **改完抓取脚本要验证**
-   `npm run build` / `npm run check` **不会执行** `scripts/` 下的 Node 脚本（纯 JS，不接入 Astro 类型检查）。改了 `scripts/` 后，至少跑 `node --check scripts/...` 做语法校验；涉及抓取逻辑则用 `npm run fetch-data` 实跑一次并核对 `_generated/*.json`。
-
-6. **领域字段由字符串键驱动**
-   `collections.ts` 的 `coverKeys` / `metaFields[].keys` 是字符串（如 `'developer'`），需与 provider 输出字段名逐一对应。重命名 provider 输出字段时，记得同步更新 `collections.ts`，否则该字段静默不显示。
+4. **改完抓取脚本要验证**
+   `npm run build` / `npm run check` **不会执行** `scripts/` 下的 Node 脚本（纯 JS，不接入 Astro 类型检查）。改了 `scripts/` 后，至少跑 `node --check scripts/...` 做语法校验；涉及抓取逻辑则用 `npm run fetch-data` 实跑一次并核对 `_generated/*.json`。豆瓣 HTML 解析在 `douban-parse.js`（纯函数，可独立构造 HTML 测试），只有 SHA-512 挑战解算留在 `page.evaluate()` 中。
 
 ## AI Agent 使用指南
 
@@ -256,9 +246,9 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 ### 项目认知要点
 
 - **数据驱动**：内容由 `src/config/*.json` 的 URL 列表驱动，抓取脚本生成 `src/content/_generated/*.json`。
-- **配置与展示分离**：集合“展示配置”集中在 `src/lib/collections.ts`，与“数据”解耦；卡片字段由 `metaFields` / `coverKeys`（字符串键）配置驱动。
+- **配置与展示分离**：集合“展示配置”集中在 `src/lib/collections.ts`，与“数据”解耦；卡片字段由 `metaFields` / `coverKeys`（受 `FieldKey` 类型约束）配置驱动。
 - **静态生成**：Astro 构建期生成纯静态文件，无运行时服务端依赖。
-- **脚本与站点两套代码**：`scripts/`（Node 抓取管线，纯 JS）与 `src/`（Astro 前端，TS）互不进入对方的构建/类型检查。
+- **脚本与站点两套代码**：`scripts/`（Node 抓取管线，纯 JS）与 `src/`（Astro 前端，TS）互不进入对方的构建/类型检查；豆瓣解析 `douban-parse.js` 是纯函数。
 
 ### 操作清单
 
@@ -267,8 +257,8 @@ Fork 之后，站点默认还是原作者的内容、域名与接口标识。按
 | 添加一个新游戏/电影/书/专辑 | 在对应 `src/config/<key>.json` 追加 URL → `npm run fetch-data` → 验证 `_generated/<key>.json` 与 `public/generated/*.webp` → 提交 |
 | 修改个人信息 | 改 `src/config/profile.json`（立即生效，无需跑脚本）→ `npm run dev` 预览 |
 | 修改样式 | 改 `src/styles/global.css`（`:root` 令牌、`.glass-panel` 工具类、各组件区块）→ `npm run dev` |
-| 修改某集合展示字段 | 改 `src/lib/collections.ts` 对应集合的 `metaFields` / `coverKeys`（字符串键须匹配 provider 输出）→ `npm run check` |
-| 新增内容类型（动漫/漫画） | ① 建 `src/config/<x>.json`；② 若新平台，在 `scripts/lib/url.js` 的 `MATCHERS` 加规则并在 `providers/` 加抓取器、接入 `fetchByPlatform()`；③ 在 `collections.ts` 加展示配置并加入 `collectionList`；④ `npm run fetch-data` |
+| 修改某集合展示字段 | 改 `src/lib/collections.ts` 对应集合的 `metaFields` / `coverKeys`（`FieldKey` 须匹配 provider 输出）→ `npm run check` |
+| 新增内容类型（动漫/漫画） | ① 建 `src/config/<x>.json`；② 若新平台，在 `scripts/lib/url.js` 的 `MATCHERS` 加规则并在 `providers/` 加抓取器、接入 `fetchByPlatform()`；③ 在 `collections.ts` 加展示配置（`collectionList` 自动派生）；④ `npm run fetch-data` |
 | 修复滚动/标签页交互 | `src/pages/index.astro` 的 `<script>`（`hero-scroll-link` / `getBoundingClientRect` 计算） |
 | 优化性能 | 封面已统一 WebP（Sharp 质量 80）；Astro 自动代码分割；Cloudflare 自动缓存 |
 
@@ -300,8 +290,7 @@ ls -lh public/generated/
 - ✅ 改 `src/config/*.json` 后立即 `npm run fetch-data`；改 `src/` 后跑 `npm run check`。
 - ✅ 命名约定：配置小写 `.json`；生成文件在 `_generated/`；图片 `public/generated/{type}_{id}_{cover|poster}.webp`。
 - ❌ 不要手改 `_generated/` 与 `public/generated/`。
-- ❌ 不要把 `page.evaluate` 的函数拆出 Node 模块级依赖（见“维护者须知 1”）。
-- ❌ 不要把 `refresh.js` 里 `steam` 的必需字段改成会 404 的 `localPosterPath`（见“维护者须知 2”）。
+- ❌ 不要把可能 404 的可选图片列入 `refresh.js` 的 `COMPLETENESS_RULES.images`（见「维护者须知 2」）。
 - ❌ 不要硬编码数据；所有内容来自配置文件。
 - ❌ 不要直接改 `dist/`（构建产物）。
 
@@ -311,11 +300,11 @@ ls -lh public/generated/
 A: 用 [act](https://github.com/nektos/act)：`act workflow_dispatch`（注意 Puppeteer 在容器内需要系统依赖）。
 
 **Q: 如何提升豆瓣抓取成功率？**
-A: 增大 Puppeteer 超时；调整 `solveChallenge()` 难度参数；降低频率（脚本已内置 `delay(1000)`）；必要时用代理 IP。
+A: 增大 Puppeteer 超时；调整 `solveChallenge()` 难度参数；降低频率（脚本已对实际网络请求做 1s 控频）；必要时用代理 IP。
 
 **Q: 为什么刷新后某些条目消失了？**
-A: 优先检查 `getDoubanData` 是否因 `page.evaluate` 闭包问题返回 `null`（见维护者须知 1），或 `shouldRefreshItem` 因必需字段缺失而反复重抓却仍失败（见维护者须知 2）。
+A: 检查 `getDoubanData` 是否因反爬/挑战失败返回 `null`，以及 `douban-parse.js` 的选择器是否需要适配豆瓣改版；抓取失败的条目会保留旧数据，不会凭空删除。
 
 ## 致谢
 
-- [Astro](https://astro.build/) · [Sharp](https://sharp.pixelplumbing.com/) · [Puppeteer](https://pptr.dev/) · [Cloudflare Pages](https://pages.cloudflare.com/)
+- [Astro](https://astro.build/) · [Sharp](https://sharp.pixelplumbing.com/) · [Puppeteer](https://pptr.dev/) · [Cheerio](https://cheerio.js.org/) · [Cloudflare Pages](https://pages.cloudflare.com/)

@@ -1,13 +1,15 @@
 /// <reference types="astro/client" />
+import { hasValue } from '../utils/format';
+
 const generatedModules = import.meta.glob('../content/_generated/*.json', { eager: true }) as Record<
   string,
   { default: unknown }
 >;
 
 /** 按集合 key 加载对应的生成数据（与 src/config/<key>.json 同名） */
-function loadGenerated(key: string): unknown {
-  const mod = generatedModules[`../content/_generated/${key}.json`];
-  return mod ? mod.default : [];
+function loadGenerated<T extends MediaItem>(key: string): T[] {
+  const data = generatedModules[`../content/_generated/${key}.json`]?.default;
+  return Array.isArray(data) ? (data as T[]) : [];
 }
 
 /* ----------------------------- 领域数据模型 ----------------------------- */
@@ -57,16 +59,25 @@ export interface AlbumItem extends MediaBase {
 /** 渲染层联合类型（卡片通过 metaFields / coverKeys 配置决定展示哪些字段） */
 export type MediaItem = GameItem | MovieItem | BookItem | AlbumItem;
 
+/** 所有可作为卡片展示来源的字段名（编译期约束，避免字符串键拼错静默失效） */
+export type FieldKey = Exclude<keyof (GameItem & MovieItem & BookItem & AlbumItem), 'type'>;
+
+/** 按优先级取第一个有值的字段 */
+export function getFirstValue(item: MediaItem, keys: readonly FieldKey[]): unknown {
+  const fields = item as Record<string, unknown>;
+  return keys.map((key) => fields[key]).find(hasValue);
+}
+
 /* ----------------------------- 集合配置 ----------------------------- */
 
 /**
  * 一条卡片 meta 字段的描述。
- * - keys 按优先级取第一个有值的字段（字符串键，支持各集合的领域字段）
+ * - keys 按优先级取第一个有值的字段
  * - 有 fallback 时始终显示（用 fallback 兜底）；无 fallback 时仅在有值时显示
  */
 export interface MetaField {
   label: string;
-  keys: string[];
+  keys: FieldKey[];
   fallback?: string;
 }
 
@@ -85,8 +96,8 @@ export interface CollectionConfig<T extends MediaItem = MediaItem> {
   tag: string;
   /** 卡片版式 */
   variant: 'portrait' | 'square';
-  /** 封面来源字段，按优先级取第一个有值的（字符串键，支持各集合领域字段） */
-  coverKeys: string[];
+  /** 封面来源字段，按优先级取第一个有值的 */
+  coverKeys: FieldKey[];
   /** 卡片 meta 字段 */
   metaFields: MetaField[];
   /** 描述缺省文案 */
@@ -111,7 +122,7 @@ export interface CollectionConfig<T extends MediaItem = MediaItem> {
 
 const RELEASE: MetaField = { label: 'Release', keys: ['releaseDate'], fallback: 'TBA' };
 
-export const collections = {
+export const collections: Record<CollectionKey, CollectionConfig> = {
   games: {
     key: 'games',
     navLabel: '游戏',
@@ -132,8 +143,8 @@ export const collections = {
     chips: ['Steam', 'Cover-first layout'],
     showCount: true,
     emptyText: 'No games added yet. Check back later!',
-    data: loadGenerated('games') as GameItem[],
-  } as CollectionConfig<GameItem>,
+    data: loadGenerated<GameItem>('games'),
+  } satisfies CollectionConfig<GameItem>,
 
   movies: {
     key: 'movies',
@@ -154,8 +165,8 @@ export const collections = {
     chips: ['Poster-led cards', 'Cinematic spacing'],
     showCount: true,
     emptyText: 'No movies added yet. Check back later!',
-    data: loadGenerated('movies') as MovieItem[],
-  } as CollectionConfig<MovieItem>,
+    data: loadGenerated<MovieItem>('movies'),
+  } satisfies CollectionConfig<MovieItem>,
 
   books: {
     key: 'books',
@@ -177,8 +188,8 @@ export const collections = {
     chips: ['Reading shelf', 'Quiet layout'],
     showCount: true,
     emptyText: 'No books added yet. Check back later!',
-    data: loadGenerated('books') as BookItem[],
-  } as CollectionConfig<BookItem>,
+    data: loadGenerated<BookItem>('books'),
+  } satisfies CollectionConfig<BookItem>,
 
   albums: {
     key: 'albums',
@@ -191,7 +202,7 @@ export const collections = {
     metaFields: [
       { label: 'Artist', keys: ['artist'] },
       { label: 'Publisher', keys: ['publisher'] },
-      { label: 'Release', keys: ['releaseDate'] },
+      RELEASE,
     ],
     panelDesc: '唱片封面、歌手和发行信息并排呈现，保留一点翻专辑的感觉。',
     libEyebrow: 'Music',
@@ -199,7 +210,7 @@ export const collections = {
     chips: ['Music notes', 'Listening log', 'Album shelf'],
     showCount: false,
     emptyText: 'No albums added yet. Check back later!',
-    data: loadGenerated('albums') as AlbumItem[],
+    data: loadGenerated<AlbumItem>('albums'),
     fallbackItems: [
       {
         id: 'album-note-0',
@@ -220,20 +231,14 @@ export const collections = {
         type: 'album',
       },
     ],
-  } as CollectionConfig<AlbumItem>,
+  } satisfies CollectionConfig<AlbumItem>,
 };
 
-/** 有序集合列表（导航、标签页顺序） */
-export const collectionList = [
-  collections.games,
-  collections.movies,
-  collections.books,
-  collections.albums,
-];
+/** 有序集合列表（导航、标签页顺序），直接由 collections 派生，避免双份维护 */
+export const collectionList: CollectionConfig[] = Object.values(collections);
 
 /**
  * “其他”面板的共享文案（首页、other 页、导航共用，单一来源避免重复硬编码）。
- * 字段与集合配置 CollectionConfig 对齐：titleEn/chips 对应 hero，libEyebrow/libTitle 对应 section。
  */
 export const OTHER_SECTION = {
   key: 'other',
@@ -253,19 +258,12 @@ export const OTHER_SECTION = {
   libTitle: 'My Other Interests',
 } as const;
 
-/** 生成数据始终是数组；非数组（理论上不会）时回退为空数组 */
-function normalize(data: unknown): MediaItem[] {
-  return Array.isArray(data) ? (data as MediaItem[]) : [];
-}
-
 /** 取集合条目；为空且配置了占位条目时返回占位条目 */
-export function getCollectionItems(config: CollectionConfig<MediaItem>): MediaItem[] {
-  const items = normalize(config.data);
-  if (items.length === 0 && config.fallbackItems) return config.fallbackItems;
-  return items;
+export function getCollectionItems(config: CollectionConfig): MediaItem[] {
+  return config.data.length === 0 && config.fallbackItems ? config.fallbackItems : config.data;
 }
 
 /** 集合条目数量（不含占位条目） */
-export function getCollectionCount(config: CollectionConfig<MediaItem>): number {
-  return normalize(config.data).length;
+export function getCollectionCount(config: CollectionConfig): number {
+  return config.data.length;
 }

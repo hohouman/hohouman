@@ -1,5 +1,24 @@
 [
   {
+    "id": "3669870",
+    "title": "控制: 共振",
+    "developer": [
+      "Remedy Entertainment"
+    ],
+    "publisher": [
+      "Remedy Entertainment"
+    ],
+    "releaseDate": "2026 年 9 月 24 日",
+    "description": "畅玩这款惊险刺激的动作冒险角色扮演游戏，探索濒临超自然毁灭、遭扭曲的曼哈顿。释放迪伦·法登的非凡力量，对抗扭曲现实的宇宙威胁，努力守护其人性，并为全人类的存续而战。",
+    "coverUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3669870/dea88cff595dbbf2bf6eb2a306dca9b80c6871ee/header_alt_assets_0.jpg?t=1796909401",
+    "posterUrl": "https://cdn.akamai.steamstatic.com/steam/apps/3669870/library_600x900.jpg",
+    "type": "game",
+    "platform": "steam",
+    "url": "https://store.steampowered.com/app/3669870",
+    "localCoverPath": "/generated/game_3669870_cover.webp",
+    "localPosterPath": null
+  },
+  {
     "id": "264710",
     "title": "Subnautica - 深海迷航",
     "developer": [

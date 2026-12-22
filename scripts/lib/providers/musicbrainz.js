@@ -23,7 +23,6 @@ export async function getMusicBrainzAlbumData(releaseId, url) {
       artist,
       publisher,
       releaseDate: data.date || '',
-      description: artist.length ? artist.join(', ') : '',
       coverUrl: `https://coverartarchive.org/release/${releaseId}/front-500`,
       type: 'album',
       platform: 'musicbrainz',

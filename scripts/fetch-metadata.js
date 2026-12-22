@@ -19,6 +19,10 @@ const BROWSER_ARGS = [
   '--disable-gpu',
   '--window-size=1920,1080',
 ];
+const THROTTLE_MS = 1000;
+
+/** 数据条目的唯一键（parseUrl 与生成数据同形） */
+const dataKey = ({ platform, id }) => `${platform}_${id}`;
 
 /** 懒加载的 Puppeteer 浏览器单例（整轮抓取复用） */
 let browserPromise = null;
@@ -44,63 +48,50 @@ async function fetchByPlatform(parsed) {
   }
 }
 
-/** 归一化 URL，用于合并后按配置顺序排序（忽略末尾斜杠与大小写） */
+/** 归一化 URL，用于按配置顺序排序（忽略末尾斜杠与大小写） */
 function normalizeUrl(url) {
   return (url || '').replace(/\/+$/, '').toLowerCase();
 }
 
-/** 仅重试图片下载（元数据已完整、仅本地图片缺失时使用） */
-async function retryImageOnly(cached) {
-  if (cached.coverUrl && !cached.localCoverPath) {
-    cached.localCoverPath = await downloadAndConvertImage(
-      cached.coverUrl,
-      `${cached.type}_${cached.id}_cover.webp`,
-    );
-  }
-  if (cached.posterUrl && !cached.localPosterPath) {
-    cached.localPosterPath = await downloadAndConvertImage(
-      cached.posterUrl,
-      `${cached.type}_${cached.id}_poster.webp`,
-      { width: 600, height: 900 },
-    );
-  }
-  return cached;
-}
-
-/** 处理单个 URL：命中缓存则跳过，否则抓取并下载封面 */
-async function processUrl(url, existingDataMap) {
-  const parsed = parseUrl(url);
-  if (!parsed) {
-    console.log(`无法解析 URL: ${url}`);
-    return null;
-  }
-
-  const cacheKey = `${parsed.platform}_${parsed.id}`;
-  const cached = existingDataMap[cacheKey];
-  // 元数据已完整但图片缺失：只重试图片，避免重新抓取页面触发豆瓣限流
-  if (cached && needsImageOnlyRetry(parsed, cached)) {
-    return retryImageOnly(cached);
-  }
-  if (cached && !shouldRefreshItem(parsed, cached)) return cached;
-
-  const data = await fetchByPlatform(parsed);
-  if (!data) {
-    console.log(`无法获取数据: ${url}`);
-    return null;
-  }
-
-  if (data.coverUrl) {
+/** 补齐缺失的本地图片（幂等；单张图片失败不影响其它图片） */
+async function downloadImages(data) {
+  if (data.coverUrl && !data.localCoverPath) {
     data.localCoverPath = await downloadAndConvertImage(data.coverUrl, `${data.type}_${data.id}_cover.webp`);
   }
-  if (data.posterUrl) {
+  if (data.posterUrl && !data.localPosterPath) {
     data.localPosterPath = await downloadAndConvertImage(
       data.posterUrl,
       `${data.type}_${data.id}_poster.webp`,
       { width: 600, height: 900 },
     );
   }
-
   return data;
+}
+
+/**
+ * 处理一条已解析的 URL：命中缓存则跳过，否则抓取并补齐封面。
+ * @returns {Promise<{data: object|null, networkUsed: boolean}>}
+ */
+async function processUrl(parsed, existingDataMap) {
+  const cached = existingDataMap[dataKey(parsed)];
+  // 元数据已完整但必需图片缺失：只补图片，避免重新抓页面触发豆瓣限流
+  if (cached && needsImageOnlyRetry(parsed, cached)) {
+    return { data: await downloadImages(cached), networkUsed: true };
+  }
+  if (cached && !shouldRefreshItem(parsed, cached)) {
+    return { data: cached, networkUsed: false };
+  }
+
+  const data = await fetchByPlatform(parsed);
+  if (!data) {
+    console.log(`无法获取数据: ${parsed.url}`);
+    return { data: null, networkUsed: true };
+  }
+
+  // 远程图片地址未变时复用已下载的本地文件，避免重抓元数据时重复下载
+  if (cached?.coverUrl === data.coverUrl) data.localCoverPath = cached.localCoverPath;
+  if (cached?.posterUrl === data.posterUrl) data.localPosterPath = cached.localPosterPath;
+  return { data: await downloadImages(data), networkUsed: true };
 }
 
 /** 读取 JSON 文件，失败返回 fallback */
@@ -125,24 +116,28 @@ async function processConfigFile(configFile) {
   const generatedFile = path.join(GENERATED_DIR, configFile);
   const existingRaw = await readJson(generatedFile, []);
   const existingData = Array.isArray(existingRaw) ? existingRaw : [];
-  const existingDataMap = Object.fromEntries(
-    existingData.map((item) => [`${item.platform}_${item.id}`, item]),
-  );
+  const existingDataMap = Object.fromEntries(existingData.map((item) => [dataKey(item), item]));
 
   console.log(`处理 ${configFile}，共 ${urls.length} 个链接`);
 
+  const parsedUrls = urls.map((url) => parseUrl(url));
   const results = [];
-  for (const url of urls) {
-    const result = await processUrl(url, existingDataMap);
-    if (result) results.push(result);
-    await delay(1000); // 控频
+  for (const [index, parsed] of parsedUrls.entries()) {
+    if (!parsed) {
+      console.log(`无法解析 URL: ${urls[index]}`);
+      continue;
+    }
+    const { data, networkUsed } = await processUrl(parsed, existingDataMap);
+    if (data) results.push(data);
+    if (networkUsed) await delay(THROTTLE_MS); // 仅对实际发出的网络请求控频
   }
 
-  // 保留旧数据中本轮未覆盖的条目
-  const resultKeys = new Set(results.map((item) => `${item.platform}_${item.id}`));
+  // 配置是唯一真源：仅保留本轮结果 + 仍在配置中但本轮抓取失败的旧条目
+  const configuredKeys = new Set(parsedUrls.filter(Boolean).map(dataKey));
+  const resultKeys = new Set(results.map(dataKey));
   const merged = [
     ...results,
-    ...existingData.filter((item) => !resultKeys.has(`${item.platform}_${item.id}`)),
+    ...existingData.filter((item) => configuredKeys.has(dataKey(item)) && !resultKeys.has(dataKey(item))),
   ];
 
   // 按配置文件中的 URL 顺序稳定排序（忽略末尾斜杠差异）

@@ -44,11 +44,11 @@ async function sampleThemeColor(url: string): Promise<string> {
   try {
     const image = new Image();
     image.crossOrigin = 'anonymous';
-    image.src = url;
 
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
       image.onerror = reject;
+      image.src = url;
     });
 
     const canvas = document.createElement('canvas');
@@ -66,7 +66,9 @@ async function sampleThemeColor(url: string): Promise<string> {
     let blue = 0;
     let count = 0;
 
+    // RGBA 每像素 4 字节，步长 16 即每 4 个像素采样一次
     for (let index = 0; index < data.length; index += 16) {
+      if (data[index + 3] < 128) continue; // 忽略透明像素
       red += data[index];
       green += data[index + 1];
       blue += data[index + 2];

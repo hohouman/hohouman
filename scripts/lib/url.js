@@ -7,6 +7,8 @@ const MATCHERS = [
   { host: 'musicbrainz.org', re: /\/release\/([a-f0-9-]+)/i, build: (id, url) => ({ platform: 'musicbrainz', id, type: 'album', url }) },
 ];
 
+const isHost = (hostname, host) => hostname === host || hostname.endsWith(`.${host}`);
+
 /**
  * 解析媒体 URL，得到平台、ID 与类型。
  * @returns {{platform:string,id:string,type?:string,url:string}|null}
@@ -15,7 +17,7 @@ export function parseUrl(url) {
   try {
     const { hostname, pathname } = new URL(url);
     for (const { host, re, build } of MATCHERS) {
-      if (!hostname.includes(host)) continue;
+      if (!isHost(hostname, host)) continue;
       const match = pathname.match(re);
       if (match) return build(match[1], url);
     }

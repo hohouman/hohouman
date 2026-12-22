@@ -3,26 +3,17 @@ import path from 'path';
 import { Buffer } from 'buffer';
 import sharp from 'sharp';
 import { PUBLIC_GENERATED_DIR } from './paths.js';
-import { delay } from './util.js';
+import { backoff } from './util.js';
 import { USER_AGENT } from './constants.js';
 
 const MAX_RETRIES = 5;
 
-/**
- * 带抖动的退避：基础 2^attempt 秒，乘以 [0.5, 1.5] 随机系数，
- * 避免在豆瓣限流窗口内所有重试集中在同一时刻撞墙。
- */
-function jitteredBackoff(attempt) {
-  const base = 2 ** attempt * 1000;
-  return delay(Math.floor(base * (0.5 + Math.random())));
-}
-
 /** 豆瓣图片需带 Referer 绕过防盗链 */
 function buildHeaders(url) {
-  if (url.includes('doubanio.com') || url.includes('douban.com')) {
-    return { Referer: 'https://www.douban.com/', 'User-Agent': USER_AGENT };
-  }
-  return {};
+  const { hostname } = new URL(url);
+  return /(^|\.)douban(io)?\.com$/.test(hostname)
+    ? { Referer: 'https://www.douban.com/', 'User-Agent': USER_AGENT }
+    : {};
 }
 
 /**
@@ -36,17 +27,12 @@ export async function downloadAndConvertImage(url, fileName, options = {}) {
     try {
       const response = await fetch(url, { headers: buildHeaders(url) });
 
-      if (!response.ok) {
-        if (response.status === 403 || response.status === 404) {
-          console.error(`图片不可用 (${response.status})，跳过: ${url}`);
-          return null;
-        }
-        if (attempt < MAX_RETRIES) {
-          await jitteredBackoff(attempt);
-          continue;
-        }
-        throw new Error(`下载失败: ${response.statusText}`);
+      // 403/404 属于永久性错误，重试无意义
+      if (response.status === 403 || response.status === 404) {
+        console.error(`图片不可用 (${response.status})，跳过: ${url}`);
+        return null;
       }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length === 0) throw new Error('下载的图片数据为空');
@@ -64,7 +50,7 @@ export async function downloadAndConvertImage(url, fileName, options = {}) {
       return `/generated/${fileName}`;
     } catch (error) {
       console.error(`下载/转换失败 (尝试 ${attempt}/${MAX_RETRIES}) ${url}: ${error.message}`);
-      if (attempt < MAX_RETRIES) await jitteredBackoff(attempt);
+      if (attempt < MAX_RETRIES) await backoff(attempt);
     }
   }
 

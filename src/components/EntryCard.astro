@@ -1,27 +1,24 @@
 ---
-import type { MediaItem, MetaField } from '../lib/collections';
+import type { MediaItem, MetaField, FieldKey } from '../lib/collections';
+import { getFirstValue } from '../lib/collections';
+import { asText } from '../utils/format';
 
 interface Props {
   item: MediaItem;
   tag: string;
   variant: 'portrait' | 'square';
-  coverKeys: string[];
+  coverKeys: FieldKey[];
   metaFields: MetaField[];
   descFallback?: string;
 }
 
-import { asText, hasValue } from '../utils/format';
-
 const { item, tag, variant, coverKeys, metaFields, descFallback } = Astro.props;
 
-// 领域字段由 metaFields / coverKeys 配置驱动，按字符串键索引联合类型
-const fields = item as unknown as Record<string, unknown>;
-const cover = coverKeys.map((key) => fields[key]).find(hasValue) as string | undefined;
+const cover = asText(getFirstValue(item, coverKeys)) || undefined;
 
 const metas = metaFields
   .map((field) => {
-    const raw = field.keys.map((key) => fields[key]).find(hasValue);
-    const value = asText(raw) || field.fallback || '';
+    const value = asText(getFirstValue(item, field.keys)) || field.fallback || '';
     return value ? { label: field.label, value } : null;
   })
   .filter((meta): meta is { label: string; value: string } => meta !== null);

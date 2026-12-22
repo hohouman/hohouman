@@ -8,12 +8,11 @@ import { collectionList, OTHER_SECTION } from '../lib/collections';
 interface Props {
   title?: string;
   description?: string;
-  image?: string;
   wallpaper?: string;
   heroFullscreen?: boolean;
 }
 
-const { title, description, image, wallpaper, heroFullscreen } = Astro.props;
+const { title, description, wallpaper, heroFullscreen } = Astro.props;
 const heroWallpaper = wallpaper || profile.wallpaper;
 const siteTitle = profile.name || 'logbook';
 const heroClass = heroFullscreen ? 'hero-banner hero-banner--fullscreen' : 'hero-banner';
@@ -37,7 +36,6 @@ const navItems = [
   <meta name="description" content={description || profile.bio} />
   <meta property="og:title" content={title ? `${title} - ${siteTitle}` : siteTitle} />
   <meta property="og:description" content={description || profile.bio} />
-  {image ? <meta property="og:image" content={image} /> : null}
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -45,16 +43,16 @@ const navItems = [
 </head>
 <body>
   <div class="site-shell">
-    <section class={heroClass} data-hero-wallpaper={heroFullscreen ? heroWallpaper : undefined}>
+    <section class={heroClass} data-hero-wallpaper={heroWallpaper}>
       <img src={heroWallpaper} alt="背景封面" class="hero-banner-image" />
       <div class="hero-banner-overlay"></div>
       <div class={`hero-banner-content${heroFullscreen ? ' hero-banner-content--landing' : ''}`}>
         <slot name="hero" />
       </div>
       {heroFullscreen ? (
-        <a class="hero-scroll-link">
+        <button type="button" class="hero-scroll-link" aria-label="滚动到内容">
           <span class="hero-scroll-link__arrow" aria-hidden="true">↓</span>
-        </a>
+        </button>
       ) : null}
     </section>
 
@@ -81,7 +79,7 @@ const navItems = [
   <script>
     import { initTheme } from '../lib/theme';
 
-    const hero = document.querySelector<HTMLElement>('.hero-banner--fullscreen');
+    const hero = document.querySelector<HTMLElement>('.hero-banner');
     const wallpaper = hero?.dataset.heroWallpaper;
     if (wallpaper) {
       initTheme(wallpaper);

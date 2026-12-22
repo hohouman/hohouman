@@ -4,7 +4,7 @@ import EntryCard from '../components/EntryCard.astro';
 import profile from '../config/profile.json';
 import OtherContent from '../content/posts/other.md';
 import { collectionList, getCollectionItems, OTHER_SECTION } from '../lib/collections';
-import { normalizeProfileLinks, getSocialLinks } from '../utils/profile';
+import { normalizeProfileLinks, getSocialLinks, getSocialIcon } from '../utils/profile';
 
 // 每个集合面板的数据 + 配置
 const panels = collectionList.map((config) => ({
@@ -20,16 +20,7 @@ const viewerTabs = [
 
 const profileLinks = normalizeProfileLinks(profile.links);
 const socialLinks = getSocialLinks(profile.social);
-
-const iconPaths: Record<string, string> = {
-  github: 'M12 2C6.5 2 2 6.5 2 12.2c0 4.6 3 8.4 7.1 9.8.5.1.7-.2.7-.5v-1.8c-2.9.6-3.5-1.2-3.5-1.2-.5-1.2-1.1-1.6-1.1-1.6-.9-.7.1-.7.1-.7 1 .1 1.6 1.1 1.6 1.1.9 1.5 2.4 1.1 3 .9.1-.7.4-1.1.7-1.4-2.3-.3-4.7-1.2-4.7-5.5 0-1.2.4-2.1 1.1-2.9-.1-.3-.5-1.4.1-2.8 0 0 .9-.3 2.9 1.1.8-.2 1.7-.4 2.6-.4s1.8.1 2.6.4c2-1.4 2.9-1.1 2.9-1.1.6 1.4.2 2.5.1 2.8.7.8 1.1 1.7 1.1 2.9 0 4.3-2.4 5.2-4.7 5.5.4.4.8 1 .8 2v2.9c0 .3.2.6.7.5 4.1-1.4 7.1-5.2 7.1-9.8C22 6.5 17.5 2 12 2Z',
-  email: 'M4 6.5h16c.8 0 1.5.7 1.5 1.5v8c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5V8c0-.8.7-1.5 1.5-1.5Zm0 1.6v.2l8 5.1 8-5.1v-.2H4Zm16 8.8V10l-7.6 4.8c-.2.1-.5.1-.8 0L4 10v6.9h16Z',
-  default: 'M5 12h14M12 5l7 7-7 7',
-};
-
-function getSocialIcon(platform: string): string {
-  return iconPaths[platform.toLowerCase()] || iconPaths.default;
-}
+const defaultView = collectionList[0].key;
 ---
 
 <Layout title="Homepage" wallpaper={profile.wallpaper} heroFullscreen={true}>
@@ -51,7 +42,7 @@ function getSocialIcon(platform: string): string {
 
           <div class="social-icon-row" aria-label="社交媒体">
             {socialLinks.map(({ platform, url }) => (
-              <a href={url as string} target="_blank" class="social-icon-button" aria-label={platform} title={platform}>
+              <a href={url} target="_blank" rel="noreferrer" class="social-icon-button" aria-label={platform} title={platform}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={getSocialIcon(platform)} />
                 </svg>
@@ -78,12 +69,12 @@ function getSocialIcon(platform: string): string {
         ))}
       </div>
 
-      <div class="content-viewer" data-content-viewer data-active-view="games">
+      <div class="content-viewer" data-content-viewer data-active-view={defaultView}>
         <div class="content-viewer__panels">
           {panels.map(({ config, items }, index) => (
             <section class="content-panel" data-panel={config.key} data-active={index === 0 ? 'true' : undefined}>
               <div class="content-panel__summary">
-                <p class="section-eyebrow" id={`section-eyebrow-${config.key}`}>{config.titleEn}</p>
+                <p class="section-eyebrow">{config.titleEn}</p>
                 <h3>{config.subtitle}</h3>
                 <p>{config.panelDesc}</p>
               </div>
@@ -108,7 +99,7 @@ function getSocialIcon(platform: string): string {
 
           <section class="content-panel" data-panel="other">
             <div class="content-panel__summary">
-              <p class="section-eyebrow" id="section-eyebrow-other">{OTHER_SECTION.eyebrow}</p>
+              <p class="section-eyebrow">{OTHER_SECTION.eyebrow}</p>
               <h3>{OTHER_SECTION.title}</h3>
               <p>{OTHER_SECTION.desc}</p>
             </div>
@@ -123,98 +114,59 @@ function getSocialIcon(platform: string): string {
 </Layout>
 
 <script>
-  document.addEventListener('DOMContentLoaded', () => {
-    const viewer = document.querySelector<HTMLElement>('[data-content-viewer]');
-    const tabs = Array.from(document.querySelectorAll<HTMLElement>('[data-view]'));
-    const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-panel]'));
+  const viewer = document.querySelector<HTMLElement>('[data-content-viewer]');
+  const tabs = Array.from(document.querySelectorAll<HTMLElement>('[data-view]'));
+  const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-panel]'));
 
-    // 向下箭头：平滑滚动到内容标签栏
-    const scrollLink = document.querySelector('.hero-scroll-link');
-    if (scrollLink) {
-      scrollLink.addEventListener('click', (event) => {
-        event.preventDefault();
-        const contentTabs = document.getElementById('content-tabs');
-        if (!contentTabs) return;
+  const scrollToTop = (element: HTMLElement, offset = 0) => {
+    const top = element.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  };
 
-        const rect = contentTabs.getBoundingClientRect();
-        const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-        window.scrollTo({ top: rect.top + scrollTop, behavior: 'smooth' });
-      });
-    }
+  // 向下箭头：平滑滚动到内容标签栏
+  document.querySelector('.hero-scroll-link')?.addEventListener('click', () => {
+    const contentTabs = document.getElementById('content-tabs');
+    if (contentTabs) scrollToTop(contentTabs);
+  });
 
-    if (!viewer || !tabs.length || !panels.length) return;
-
-    const panelMap = Object.fromEntries(panels.map((panel) => [panel.dataset.panel, panel]));
-
-    const getCurrentKey = () => viewer.dataset.activeView || 'games';
-    const setCurrentKey = (key: string) => { viewer.dataset.activeView = key; };
+  if (viewer && tabs.length && panels.length) {
+    const panelMap = new Map(panels.map((panel) => [panel.dataset.panel, panel]));
+    const getCurrentKey = () => viewer.dataset.activeView || tabs[0].dataset.view || '';
 
     const setActive = (key: string | undefined, forceScroll = false) => {
-      if (!key || !panelMap[key]) return;
+      if (!key || !panelMap.has(key)) return;
 
       const isSameTab = getCurrentKey() === key;
-      const targetPanel = panelMap[key];
-      const firstChild = targetPanel.firstElementChild;
+      const targetPanel = panelMap.get(key)!;
+      const firstChild = targetPanel.firstElementChild as HTMLElement | null;
       const contentTabs = document.getElementById('content-tabs');
 
-      tabs.forEach((tab) => tab.setAttribute('aria-selected', 'false'));
-      panels.forEach((panel) => panel.removeAttribute('data-active'));
-      targetPanel.setAttribute('data-active', 'true');
-      tabs.find((tab) => tab.dataset.view === key)?.setAttribute('aria-selected', 'true');
-      setCurrentKey(key);
+      tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.view === key)));
+      panels.forEach((panel) => {
+        if (panel === targetPanel) panel.setAttribute('data-active', 'true');
+        else panel.removeAttribute('data-active');
+      });
+      viewer.dataset.activeView = key;
 
       if (!contentTabs || !firstChild) return;
 
       const tabsRect = contentTabs.getBoundingClientRect();
-      const firstChildRect = firstChild.getBoundingClientRect();
-      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-      const isTabsSticky = tabsRect.top >= -10 && tabsRect.top <= 20;
-
-      let shouldScroll = false;
-      let targetScrollTop = scrollTop;
+      const tabsHeight = tabsRect.height;
+      const isTabsSticky = Math.abs(tabsRect.top) <= 10;
 
       if (isTabsSticky) {
-        const tabsHeight = tabsRect.height;
-        const isContentObscured = firstChildRect.top < tabsHeight + 20;
-        if (isContentObscured || forceScroll) {
-          shouldScroll = true;
-          targetScrollTop = scrollTop + firstChildRect.top - tabsHeight - 20;
-        }
+        const isContentObscured = firstChild.getBoundingClientRect().top < tabsHeight + 20;
+        if (isContentObscured || forceScroll) scrollToTop(firstChild, tabsHeight + 20);
       } else if (!isSameTab || forceScroll) {
-        shouldScroll = true;
-        targetScrollTop = tabsRect.top + scrollTop;
-      }
-
-      if (shouldScroll && Math.abs(targetScrollTop - scrollTop) > 5) {
-        window.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'smooth' });
+        scrollToTop(contentTabs);
       }
     };
 
     tabs.forEach((tab) => {
       tab.addEventListener('click', () => {
-        const clickedKey = tab.dataset.view || 'games';
-        setActive(clickedKey, clickedKey === getCurrentKey());
+        const key = tab.dataset.view;
+        if (key) setActive(key, key === getCurrentKey());
       });
     });
-  });
-
-  // 移动端视口高度修正：解决浏览器地址栏动态变化
-  const setVH = () => {
-    const height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    document.documentElement.style.setProperty('--vh', `${height}px`);
-  };
-
-  let resizeTimer: ReturnType<typeof setTimeout>;
-  const handleResize = () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(setVH, 50);
-  };
-
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', setVH);
   }
-  window.addEventListener('resize', handleResize);
-  window.addEventListener('orientationchange', () => setTimeout(handleResize, 100));
-  window.addEventListener('load', () => setTimeout(handleResize, 100));
-  setVH();
 </script>
