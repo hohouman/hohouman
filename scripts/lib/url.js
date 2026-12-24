@@ -1,6 +1,6 @@
 /** 各站点主机 → 解析规则 */
 const MATCHERS = [
-  { host: 'store.steampowered.com', re: /\/app\/(\d+)/, build: (id, url) => ({ platform: 'steam', id, url }) },
+  { host: 'store.steampowered.com', re: /\/app\/(\d+)/, build: (id, url) => ({ platform: 'steam', id, type: 'game', url }) },
   { host: 'movie.douban.com', re: /\/subject\/(\d+)/, build: (id, url) => ({ platform: 'douban', id, type: 'movie', url }) },
   { host: 'book.douban.com', re: /\/subject\/(\d+)/, build: (id, url) => ({ platform: 'douban', id, type: 'book', url }) },
   { host: 'music.douban.com', re: /\/subject\/(\d+)/, build: (id, url) => ({ platform: 'douban', id, type: 'album', url }) },
@@ -11,7 +11,7 @@ const isHost = (hostname, host) => hostname === host || hostname.endsWith(`.${ho
 
 /**
  * 解析媒体 URL，得到平台、ID 与类型。
- * @returns {{platform:string,id:string,type?:string,url:string}|null}
+ * @returns {{platform:string,id:string,type:string,url:string}|null}
  */
 export function parseUrl(url) {
   try {
@@ -22,8 +22,7 @@ export function parseUrl(url) {
       if (match) return build(match[1], url);
     }
     return null;
-  } catch (error) {
-    console.error(`无效的 URL: ${url} (${error.message})`);
+  } catch {
     return null;
   }
 }

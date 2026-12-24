@@ -8,17 +8,14 @@
  * 若视为必需会导致条目永远“不完整”、每轮重复抓取。
  */
 const COMPLETENESS_RULES = {
-  steam: { meta: ['posterUrl'], images: ['localCoverPath'] },
+  'steam:game': { meta: ['posterUrl'], images: ['localCoverPath'] },
   'douban:movie': { meta: ['director[]', 'description'], images: ['localCoverPath'] },
   'douban:book': { meta: ['author[]', 'publisher[]', 'description'], images: ['localCoverPath'] },
   'douban:album': { meta: ['artist[]', 'description'], images: ['localCoverPath'] },
   'musicbrainz:album': { meta: ['artist[]'], images: ['localCoverPath'] },
 };
 
-function getRule(parsed) {
-  if (parsed.platform === 'steam') return COMPLETENESS_RULES.steam;
-  return COMPLETENESS_RULES[`${parsed.platform}:${parsed.type}`];
-}
+const getRule = (parsed) => COMPLETENESS_RULES[`${parsed.platform}:${parsed.type}`];
 
 function hasField(item, spec) {
   if (spec.endsWith('[]')) {

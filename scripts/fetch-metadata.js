@@ -124,7 +124,7 @@ async function processConfigFile(configFile) {
   const results = [];
   for (const [index, parsed] of parsedUrls.entries()) {
     if (!parsed) {
-      console.log(`无法解析 URL: ${urls[index]}`);
+      console.error(`无法解析 URL: ${urls[index]}`);
       continue;
     }
     const { data, networkUsed } = await processUrl(parsed, existingDataMap);

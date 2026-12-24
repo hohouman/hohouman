@@ -11,14 +11,14 @@
     "fetch-data": "node ./scripts/fetch-metadata.js"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.4",
     "astro": "^4.15.10",
     "cheerio": "^1.2.0",
-    "sharp": "^0.33.5",
-    "typescript": "^5.6.2"
+    "sharp": "^0.33.5"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.4",
     "@types/node": "^22.7.4",
-    "puppeteer": "^23.4.0"
+    "puppeteer": "^23.4.0",
+    "typescript": "^5.6.2"
   }
 }

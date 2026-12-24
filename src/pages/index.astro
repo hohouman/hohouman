@@ -23,7 +23,7 @@ const socialLinks = getSocialLinks(profile.social);
 const defaultView = collectionList[0].key;
 ---
 
-<Layout title="Homepage" wallpaper={profile.wallpaper} heroFullscreen={true}>
+<Layout title="Homepage" heroFullscreen={true}>
   <div slot="hero" class="landing-hero">
     <div class="landing-hero-content">
       <div class="profile-center-container">
@@ -59,61 +59,81 @@ const defaultView = collectionList[0].key;
     </div>
   </div>
 
-  <section class="stack home-stage" id="collections">
-    <div class="content-stage">
-      <div class="glass-panel glass-panel--acrylic content-tabs" id="content-tabs" role="tablist" aria-label="内容切换">
-        {viewerTabs.map((tab, index) => (
-          <button type="button" class="content-tab" role="tab" aria-selected={index === 0 ? 'true' : 'false'} data-view={tab.key}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+  <section class="home-stage" id="collections">
+    <div class="glass-panel glass-panel--acrylic content-tabs" id="content-tabs" role="tablist" aria-label="内容切换">
+      {viewerTabs.map((tab, index) => (
+        <button
+          type="button"
+          class="content-tab"
+          role="tab"
+          id={`tab-${tab.key}`}
+          aria-controls={`panel-${tab.key}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          data-view={tab.key}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
 
-      <div class="content-viewer" data-content-viewer data-active-view={defaultView}>
-        <div class="content-viewer__panels">
-          {panels.map(({ config, items }, index) => (
-            <section class="content-panel" data-panel={config.key} data-active={index === 0 ? 'true' : undefined}>
-              <div class="content-panel__summary">
-                <p class="section-eyebrow">{config.titleEn}</p>
-                <h3>{config.subtitle}</h3>
-                <p>{config.panelDesc}</p>
-              </div>
-              {items.length > 0 ? (
-                <div class="content-panel__list">
-                  {items.map((item) => (
-                    <EntryCard
-                      item={item}
-                      tag={config.tag}
-                      variant={config.variant}
-                      coverKeys={config.coverKeys}
-                      metaFields={config.metaFields}
-                      descFallback={config.descFallback}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div class="empty-state">{config.emptyText}</div>
-              )}
-            </section>
-          ))}
-
-          <section class="content-panel" data-panel="other">
+    <div class="content-viewer" data-content-viewer data-active-view={defaultView}>
+      <div class="content-viewer__panels">
+        {panels.map(({ config, items }, index) => (
+          <section
+            class="content-panel"
+            id={`panel-${config.key}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${config.key}`}
+            data-panel={config.key}
+            data-active={index === 0 ? 'true' : undefined}
+          >
             <div class="content-panel__summary">
-              <p class="section-eyebrow">{OTHER_SECTION.eyebrow}</p>
-              <h3>{OTHER_SECTION.title}</h3>
-              <p>{OTHER_SECTION.desc}</p>
+              <p class="section-eyebrow">{config.titleEn}</p>
+              <h3>{config.subtitle}</h3>
+              <p>{config.panelDesc}</p>
             </div>
-            <div class="glass-panel prose-card">
-              <OtherContent />
-            </div>
+            {items.length > 0 ? (
+              <div class="content-panel__list">
+                {items.map((item) => (
+                  <EntryCard
+                    item={item}
+                    tag={config.tag}
+                    variant={config.variant}
+                    coverKeys={config.coverKeys}
+                    metaFields={config.metaFields}
+                    descFallback={config.descFallback}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div class="empty-state">{config.emptyText}</div>
+            )}
           </section>
-        </div>
+        ))}
+
+        <section
+          class="content-panel"
+          id="panel-other"
+          role="tabpanel"
+          aria-labelledby="tab-other"
+          data-panel="other"
+        >
+          <div class="content-panel__summary">
+            <p class="section-eyebrow">{OTHER_SECTION.eyebrow}</p>
+            <h3>{OTHER_SECTION.title}</h3>
+            <p>{OTHER_SECTION.desc}</p>
+          </div>
+          <div class="glass-panel prose-card">
+            <OtherContent />
+          </div>
+        </section>
       </div>
     </div>
   </section>
 </Layout>
 
 <script>
+  const STICKY_TOLERANCE = 10;
   const viewer = document.querySelector<HTMLElement>('[data-content-viewer]');
   const tabs = Array.from(document.querySelectorAll<HTMLElement>('[data-view]'));
   const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-panel]'));
@@ -152,7 +172,7 @@ const defaultView = collectionList[0].key;
 
       const tabsRect = contentTabs.getBoundingClientRect();
       const tabsHeight = tabsRect.height;
-      const isTabsSticky = Math.abs(tabsRect.top) <= 10;
+      const isTabsSticky = Math.abs(tabsRect.top) <= STICKY_TOLERANCE;
 
       if (isTabsSticky) {
         const isContentObscured = firstChild.getBoundingClientRect().top < tabsHeight + 20;

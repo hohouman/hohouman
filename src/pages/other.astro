@@ -1,11 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import OtherContent from '../content/posts/other.md';
-import profile from '../config/profile.json';
 import { OTHER_SECTION } from '../lib/collections';
 ---
 
-<Layout title={OTHER_SECTION.titleEn} wallpaper={profile.wallpaper}>
+<Layout title={OTHER_SECTION.titleEn}>
   <div slot="hero" class="page-hero">
     <p class="page-kicker">Collection / {OTHER_SECTION.titleEn}</p>
     <h1>{OTHER_SECTION.titleEn}</h1>
