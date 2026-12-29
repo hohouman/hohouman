@@ -1,3 +1,3 @@
 # Ho Houman
 
-[Homepage](https://houman.top) | [Blogger](https://blog.houman.top)
+[Homepage](https://houman.top) | [Blog](https://blog.houman.top)
